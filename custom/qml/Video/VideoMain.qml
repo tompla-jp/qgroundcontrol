@@ -7,7 +7,6 @@ import QtQuick.Controls
 Item {
     id: root
     property string url: ""
-    property string label: ""
     property var receiver: null
     property alias surfaceItem: videoSurface
     readonly property bool _hasHandler: typeof videoHandler !== "undefined" && videoHandler !== null
@@ -180,7 +179,7 @@ Item {
 
             QGCLabel {
                 id: waitLabel
-                text: qsTr("映像待機中")
+                text: root._hasUrl ? qsTr("映像待機中") : qsTr("右下の「映像接続」からRTSPアドレスを入力")
                 color: "#ffffff"
                 font.pointSize: ScreenTools.defaultFontPointSize
                 horizontalAlignment: Text.AlignHCenter
@@ -251,29 +250,6 @@ Item {
             id: guideTap
             anchors.fill: parent
             onClicked: root.guideStep = (root.guideStep + 1) % 4
-        }
-    }
-
-    Rectangle {
-        anchors.left: guideControl.right
-        anchors.bottom: parent.bottom
-        anchors.margins: 8
-        radius: 4
-        color: "#000000"
-        opacity: 0.55
-
-        Row {
-            spacing: 6
-            anchors.margins: 6
-            anchors.fill: parent
-            QGCLabel {
-                text: label.length ? label : qsTr("Main")
-                color: "#ffffff"
-            }
-            QGCLabel {
-                text: url
-                color: "#b0bec5"
-            }
         }
     }
 }
