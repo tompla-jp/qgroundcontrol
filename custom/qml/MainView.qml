@@ -588,6 +588,7 @@ ApplicationWindow {
                 // Main video area
                 VideoMain {
                     id: mainVideo
+                    guideCenterX: leftHudCluster.x + compass.x + compass.width / 2
                     anchors.top: topHUD.bottom
                     anchors.left: parent.left
                     anchors.right: parent.right

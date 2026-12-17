@@ -17,6 +17,9 @@ Item {
     readonly property int _retryDelayMinMs: 10000
     readonly property int _retryDelayMaxMs: 30000
     property int _retryDelayMs: _retryDelayMinMs
+    // Crosshair → off → grid → off
+    property int guideStep: 0
+    required property real guideCenterX
 
     on_StreamingChanged: {
         if (_streaming) {
@@ -38,7 +41,7 @@ Item {
         anchors.centerIn: parent
         width: ScreenTools.defaultFontPixelHeight * 2.7
         height: width
-        visible: root._streaming
+        visible: root._streaming && root.guideStep === 0
 
         readonly property real _armThickness: Math.max(2, ScreenTools.defaultFontPixelWidth * 0.28)
         readonly property real _armLength: width * 0.36
@@ -127,6 +130,39 @@ Item {
         }
     }
 
+    Item {
+        id: gridOverlay
+        readonly property bool hasSize: videoSurface.implicitWidth > 0 && videoSurface.implicitHeight > 0
+        readonly property real aspect: hasSize ? videoSurface.implicitWidth / videoSurface.implicitHeight : 1
+        readonly property bool fitVideo: hasSize && videoSurface.forceAspectRatio
+        width: fitVideo ? Math.floor(Math.min(parent.width, parent.height * aspect)) : parent.width
+        height: fitVideo ? Math.floor(Math.min(parent.height, parent.width / aspect)) : parent.height
+        x: Math.floor((parent.width - width) / 2)
+        y: Math.floor((parent.height - height) / 2)
+        clip: true
+        visible: root.guideStep === 2 && hasSize
+
+        Repeater {
+            model: 4
+            delegate: Rectangle {
+                required property int index
+                readonly property bool vertical: index < 2
+                readonly property real fraction: (index % 2 + 1) / 3
+                width: vertical ? 2 : parent.width
+                height: vertical ? parent.height : 2
+                x: vertical ? Math.round(parent.width * fraction - width / 2) : 0
+                y: vertical ? 0 : Math.round(parent.height * fraction - height / 2)
+                color: "#b3ffffff"
+                Rectangle {
+                    anchors.fill: parent
+                    transform: Translate { x: 1; y: 1 }
+                    color: "#66000000"
+                    z: -1
+                }
+            }
+        }
+    }
+
     // 映像が未受信時の待機メッセージ（やや上寄せ）
     Column {
         anchors.horizontalCenter: parent.horizontalCenter
@@ -174,7 +210,52 @@ Item {
     }
 
     Rectangle {
-        anchors.left: parent.left
+        id: guideControl
+        x: root.guideCenterX - width / 2
+        anchors.bottom: parent.bottom
+        anchors.bottomMargin: ScreenTools.defaultFontPixelHeight * 0.55
+        readonly property real padding: ScreenTools.defaultFontPixelHeight * 0.3
+        width: guideRow.width + padding * 2
+        height: guideRow.height + padding * 2
+        radius: padding
+        color: "#80000000"
+
+        Row {
+            id: guideRow
+            anchors.centerIn: parent
+            spacing: guideControl.padding
+            QGCLabel {
+                anchors.verticalCenter: parent.verticalCenter
+                text: "UI"
+                color: "white"
+            }
+            Rectangle {
+                width: ScreenTools.defaultFontPixelHeight * 1.95
+                height: width
+                radius: width / 2
+                color: "transparent"
+                border.width: 2
+                border.color: "white"
+                Rectangle {
+                    anchors.centerIn: parent
+                    width: parent.width * 0.74
+                    height: width
+                    radius: width / 2
+                    color: "white"
+                    scale: guideTap.pressed ? 0.82 : 1
+                    Behavior on scale { NumberAnimation { duration: 70 } }
+                }
+            }
+        }
+        MouseArea {
+            id: guideTap
+            anchors.fill: parent
+            onClicked: root.guideStep = (root.guideStep + 1) % 4
+        }
+    }
+
+    Rectangle {
+        anchors.left: guideControl.right
         anchors.bottom: parent.bottom
         anchors.margins: 8
         radius: 4
