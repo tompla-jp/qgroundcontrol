@@ -633,7 +633,7 @@ ApplicationWindow {
                 VideoMain {
                     id: mainVideo
                     hudInset: _hudEdgeInset
-                    footerClearance: _hudEdgeInset + (localPositionBadge.visible ? _footerHeight + _hudGap : 0)
+                    footerClearance: _hudEdgeInset + displayControls.height * displayControls.scale + _hudGap
                     anchors.top: topHUD.bottom
                     anchors.left: parent.left
                     anchors.right: parent.right
@@ -651,14 +651,102 @@ ApplicationWindow {
                     z: 10
 
                     readonly property real footerRight: _pipVisible ? pipVideo.x : width - _hudEdgeInset
+                    readonly property real footerCenter: _hudEdgeInset + infoToggle.height * displayControls.scale / 2
+
+                    Column {
+                        id: displayControls
+                        anchors.left: parent.left
+                        anchors.bottom: parent.bottom
+                        anchors.margins: _hudEdgeInset
+                        spacing: _hudGap
+                        width: Math.round(Math.max(ScreenTools.defaultFontPixelHeight * 5.6, cameraStorageBadge.brakeMinimumWidth))
+                        transformOrigin: Item.BottomLeft
+                        scale: Math.min(1, hudLayer.width * 0.19 / width, hudLayer.height * 0.33 / Math.max(1, height))
+                        z: 21
+
+                        component ControlFrame: Rectangle {
+                            radius: cameraControlBackground.radius
+                            color: cameraControlBackground.color
+                            border.color: cameraControlBackground.border.color
+                            border.width: cameraControlBackground.border.width
+                        }
+
+                        ControlFrame {
+                            id: guideControl
+                            width: parent.width
+                            height: cameraControlBackground.implicitHeight
+
+                            Row {
+                                id: guideRow
+                                anchors.centerIn: parent
+                                spacing: cameraControlRow.spacing
+                                QGCLabel {
+                                    id: guideLabel
+                                    width: ScreenTools.defaultFontPixelHeight * 1.8
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    horizontalAlignment: Text.AlignHCenter
+                                    text: "UI"
+                                    color: "white"
+                                    font.bold: true
+                                    font.pixelSize: ScreenTools.defaultFontPixelHeight * 0.8
+                                }
+                                Loader {
+                                    id: guideButton
+                                    sourceComponent: roundButtonFace
+                                }
+                            }
+                            MouseArea {
+                                anchors.fill: parent
+                                onPressed: guideButton.item.pulse()
+                                onClicked: mainVideo.cycleGuide()
+                            }
+                        }
+
+                        Switch {
+                            id: infoToggle
+                            width: parent.width
+                            height: guideControl.height
+                            padding: 0
+                            checked: true
+                            text: qsTr("情報")
+                            onToggled: cameraStorageBadge.recStatusPopupVisible = false
+                            background: ControlFrame {}
+                            contentItem: QGCLabel {
+                                text: infoToggle.text
+                                color: guideLabel.color
+                                font: guideLabel.font
+                                rightPadding: infoToggle.width - 2 * guideRow.x - guideLabel.width
+                                horizontalAlignment: Text.AlignHCenter
+                                verticalAlignment: Text.AlignVCenter
+                            }
+                            indicator: Rectangle {
+                                x: guideRow.x + guideButton.x + (guideButton.width - width) / 2
+                                y: (infoToggle.height - height) / 2
+                                width: Math.round(guideButton.width * 1.15)
+                                height: Math.round(guideButton.height * 0.65)
+                                radius: height / 2
+                                color: infoToggle.checked ? "#27976b" : "#555b61"
+                                border.color: "#bbffffff"
+                                border.width: 1
+                                Rectangle {
+                                    x: 2 + infoToggle.visualPosition * (parent.width - parent.height)
+                                    y: 2
+                                    width: parent.height - 4
+                                    height: width
+                                    radius: width / 2
+                                    color: "white"
+                                }
+                            }
+                        }
+                    }
 
                     Rectangle {
                         id: localPositionBadge
                         anchors.left: parent.left
-                        anchors.leftMargin: _hudEdgeInset
+                        anchors.leftMargin: _hudEdgeInset + displayControls.width * displayControls.scale + _hudGap
                         anchors.bottom: parent.bottom
-                        anchors.bottomMargin: _hudEdgeInset
-                        visible: !!mainWindow.activeVehicle
+                        anchors.bottomMargin: hudLayer.footerCenter - height / 2
+                        visible: infoToggle.checked && !!mainWindow.activeVehicle
                         radius: _hudUnit * 0.42
                         color: Qt.rgba(0, 0, 0, 0.58)
                         border.width: 1
@@ -750,6 +838,7 @@ ApplicationWindow {
                         anchors.right: parent.right
                         anchors.top: parent.top
                         anchors.margins: _hudEdgeInset
+                        visible: !!activeCamera
                         transformOrigin: Item.TopRight
                         scale: Math.min(1, hudLayer.height * 0.42 / Math.max(1, height), hudLayer.width * 0.23 / Math.max(1, width))
                         z: 20
@@ -801,16 +890,18 @@ ApplicationWindow {
                             }
                         }
 
-                        Column {
+                        // Keep the shutter fixed when its surrounding readouts are hidden.
+                        Item {
                             id: badgeStack
                             anchors.right: parent.right
                             anchors.top: parent.top
-                            spacing: ScreenTools.defaultFontPixelHeight * 0.3
+                            readonly property real spacing: ScreenTools.defaultFontPixelHeight * 0.3
+                            implicitHeight: brakeStatusBackground.y + brakeStatusBackground.height
                             width: cameraStorageBadge.badgeWidth
 
                             Rectangle {
                                 id: storageBadgeBackground
-                                visible: !!cameraStorageBadge.activeCamera
+                                visible: infoToggle.checked && !!cameraStorageBadge.activeCamera
                                 width: cameraStorageBadge.badgeWidth
                                 radius: ScreenTools.defaultFontPixelHeight * 0.45
                                 color: Qt.rgba(0, 0, 0, 0.42)
@@ -832,7 +923,9 @@ ApplicationWindow {
 
                             Rectangle {
                                 id: recStatusBackground
-                                visible: !!cameraStorageBadge.activeCamera
+                                anchors.top: storageBadgeBackground.bottom
+                                anchors.topMargin: badgeStack.spacing
+                                visible: infoToggle.checked && !!cameraStorageBadge.activeCamera
                                 width: cameraStorageBadge.badgeWidth
                                 radius: ScreenTools.defaultFontPixelHeight * 0.45
                                 color: Qt.rgba(0, 0, 0, 0.42)
@@ -889,6 +982,8 @@ ApplicationWindow {
 
                             Rectangle {
                                 id: cameraControlBackground
+                                anchors.top: recStatusBackground.bottom
+                                anchors.topMargin: badgeStack.spacing
                                 width: cameraStorageBadge.badgeWidth
                                 radius: ScreenTools.defaultFontPixelHeight * 0.45
                                 color: Qt.rgba(0, 0, 0, 0.42)
@@ -947,12 +1042,14 @@ ApplicationWindow {
 
                             Rectangle {
                                 id: brakeStatusBackground
+                                anchors.top: cameraControlBackground.bottom
+                                anchors.topMargin: badgeStack.spacing
                                 width: cameraStorageBadge.badgeWidth
                                 radius: ScreenTools.defaultFontPixelHeight * 0.45
                                 color: Qt.rgba(0, 0, 0, 0.42)
                                 border.width: 1
                                 border.color: Qt.rgba(255, 255, 255, 0.28)
-                                visible: cameraControlBackground.visible
+                                visible: infoToggle.checked && cameraControlBackground.visible
                                 implicitHeight: storageLabel.implicitHeight + ScreenTools.defaultFontPixelHeight * 0.55
 
                                 QGCLabel {
@@ -1028,47 +1125,6 @@ ApplicationWindow {
                                     }
                                 }
                             }
-
-                            // A little extra space separates the display control from the BRK readout.
-                            Item {
-                                visible: brakeStatusBackground.visible
-                                width: 1
-                                height: Math.max(1, _hudGap - badgeStack.spacing * 2)
-                            }
-
-                            Rectangle {
-                                id: guideControl
-                                width: cameraStorageBadge.badgeWidth
-                                height: cameraControlBackground.implicitHeight
-                                radius: cameraControlBackground.radius
-                                color: cameraControlBackground.color
-                                border.color: cameraControlBackground.border.color
-                                border.width: cameraControlBackground.border.width
-
-                                Row {
-                                    id: guideRow
-                                    anchors.centerIn: parent
-                                    spacing: cameraControlRow.spacing
-                                    QGCLabel {
-                                        width: cameraIconContainer.width
-                                        anchors.verticalCenter: parent.verticalCenter
-                                        horizontalAlignment: Text.AlignHCenter
-                                        text: "UI"
-                                        color: "white"
-                                        font.bold: true
-                                        font.pixelSize: ScreenTools.defaultFontPixelHeight * 0.8
-                                    }
-                                    Loader {
-                                        id: guideButton
-                                        sourceComponent: roundButtonFace
-                                    }
-                                }
-                                MouseArea {
-                                    anchors.fill: parent
-                                    onPressed: guideButton.item.pulse()
-                                    onClicked: mainVideo.cycleGuide()
-                                }
-                            }
                         }
 
                         Rectangle {
@@ -1111,11 +1167,12 @@ ApplicationWindow {
                     // ToF distance
                     ToFSensor {
                         id: tofSensor
+                        visible: infoToggle.checked && tofHandler && tofHandler.hasDistanceData
                         // Stay centered unless more room is needed for long readings.
                         x: Math.min(hudLayer.footerRight - width - _hudGap, Math.max((parent.width - width) / 2,
                                     localPositionBadge.x + localPositionGrid.implicitWidth + localPositionBadge._padding * 2 + _hudGap))
                         anchors.bottom: parent.bottom
-                        anchors.bottomMargin: _hudEdgeInset + (_footerHeight - height) / 2
+                        anchors.bottomMargin: hudLayer.footerCenter - height / 2
                         vehicle: mainWindow.activeVehicle
                     }
 
