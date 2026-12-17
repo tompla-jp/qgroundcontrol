@@ -17,9 +17,14 @@ Item {
     readonly property int _retryDelayMinMs: 10000
     readonly property int _retryDelayMaxMs: 30000
     property int _retryDelayMs: _retryDelayMinMs
-    // Crosshair → off → grid → off
+    // Crosshair → off → thirds → thirds with diagonals
     property int guideStep: 0
-    required property real guideCenterX
+    required property real hudInset
+    required property real footerClearance
+
+    function cycleGuide() {
+        guideStep = (guideStep + 1) % 4
+    }
 
     on_StreamingChanged: {
         if (_streaming) {
@@ -140,11 +145,21 @@ Item {
         x: Math.floor((parent.width - width) / 2)
         y: Math.floor((parent.height - height) / 2)
         clip: true
-        visible: root.guideStep === 2 && hasSize
+        visible: root.guideStep >= 2 && hasSize
+
+        component GuideLine: Rectangle {
+            color: "#b3ffffff"
+            Rectangle {
+                anchors.fill: parent
+                transform: Translate { x: 1; y: 1 }
+                color: "#66000000"
+                z: -1
+            }
+        }
 
         Repeater {
             model: 4
-            delegate: Rectangle {
+            delegate: GuideLine {
                 required property int index
                 readonly property bool vertical: index < 2
                 readonly property real fraction: (index % 2 + 1) / 3
@@ -152,13 +167,20 @@ Item {
                 height: vertical ? parent.height : 2
                 x: vertical ? Math.round(parent.width * fraction - width / 2) : 0
                 y: vertical ? 0 : Math.round(parent.height * fraction - height / 2)
-                color: "#b3ffffff"
-                Rectangle {
-                    anchors.fill: parent
-                    transform: Translate { x: 1; y: 1 }
-                    color: "#66000000"
-                    z: -1
-                }
+            }
+        }
+
+        // Rotate about the exact center of the fitted video, including odd-sized frames.
+        Repeater {
+            model: root.guideStep === 3 ? 2 : 0
+            delegate: GuideLine {
+                required property int index
+                x: (parent.width - width) / 2
+                y: (parent.height - height) / 2
+                width: Math.hypot(parent.width, parent.height)
+                height: 2
+                rotation: (index === 0 ? 1 : -1) * Math.atan2(parent.height, parent.width) * 180 / Math.PI
+                antialiasing: true
             }
         }
     }
@@ -210,70 +232,24 @@ Item {
     }
 
     Rectangle {
-        id: guideControl
-        x: root.guideCenterX - width / 2
+        anchors.left: parent.left
+        anchors.leftMargin: root.hudInset
         anchors.bottom: parent.bottom
-        anchors.bottomMargin: ScreenTools.defaultFontPixelHeight * 0.55
-        readonly property real padding: ScreenTools.defaultFontPixelHeight * 0.3
-        width: guideRow.width + padding * 2
-        height: guideRow.height + padding * 2
-        radius: padding
-        color: "#80000000"
-
-        Row {
-            id: guideRow
-            anchors.centerIn: parent
-            spacing: guideControl.padding
-            QGCLabel {
-                anchors.verticalCenter: parent.verticalCenter
-                text: "UI"
-                color: "white"
-            }
-            Rectangle {
-                width: ScreenTools.defaultFontPixelHeight * 1.95
-                height: width
-                radius: width / 2
-                color: "transparent"
-                border.width: 2
-                border.color: "white"
-                Rectangle {
-                    anchors.centerIn: parent
-                    width: parent.width * 0.74
-                    height: width
-                    radius: width / 2
-                    color: "white"
-                    scale: guideTap.pressed ? 0.82 : 1
-                    Behavior on scale { NumberAnimation { duration: 70 } }
-                }
-            }
-        }
-        MouseArea {
-            id: guideTap
-            anchors.fill: parent
-            onClicked: root.guideStep = (root.guideStep + 1) % 4
-        }
-    }
-
-    Rectangle {
-        anchors.left: guideControl.right
-        anchors.bottom: parent.bottom
-        anchors.margins: 8
+        anchors.bottomMargin: root.footerClearance
+        width: Math.min(sourceLabel.implicitWidth + 16, Math.max(0, root.width * 0.38 - x))
+        height: sourceLabel.implicitHeight + 10
+        visible: root._hasHandler && videoHandler.subUrl !== "" && width > 16
         radius: 4
-        color: "#000000"
-        opacity: 0.55
+        color: "#99000000"
 
-        Row {
-            spacing: 6
-            anchors.margins: 6
-            anchors.fill: parent
-            QGCLabel {
-                text: label.length ? label : qsTr("Main")
-                color: "#ffffff"
-            }
-            QGCLabel {
-                text: url
-                color: "#b0bec5"
-            }
+        QGCLabel {
+            id: sourceLabel
+            anchors.centerIn: parent
+            width: Math.max(0, parent.width - 16)
+            text: (root.label || qsTr("Main")) + "  " + root.url.split(/[?#]/)[0].replace(/^(rtsp[s]?:\/\/)[^/]*@/i, "$1")
+            textFormat: Text.PlainText
+            elide: Text.ElideMiddle
+            color: "white"
         }
     }
 }

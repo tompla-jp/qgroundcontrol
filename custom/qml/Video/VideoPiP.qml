@@ -33,7 +33,8 @@ Item {
 
     readonly property real _footerSpacing: ScreenTools.defaultFontPixelHeight * 0.3
     readonly property real _footerHeight: footerRow.implicitHeight + ScreenTools.defaultFontPixelHeight * 0.6
-    readonly property real _frameHeight: Math.max(0, height - _footerHeight - _footerSpacing)
+    readonly property real footerHeight: _footerHeight + _footerSpacing
+    readonly property real _frameHeight: Math.max(0, height - footerHeight)
 
     Item {
         id: videoFrame
@@ -137,7 +138,8 @@ Item {
         }
 
         QGCLabel {
-            text: url
+            text: root.url.split(/[?#]/)[0].replace(/^(rtsp[s]?:\/\/)[^/]*@/i, "$1")
+            textFormat: Text.PlainText
             color: "#b0bec5"
             Layout.fillWidth: true
             Layout.alignment: Qt.AlignVCenter

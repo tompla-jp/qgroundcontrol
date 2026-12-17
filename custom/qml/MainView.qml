@@ -224,7 +224,6 @@ ApplicationWindow {
     Component {
         id: toolPageComponent
         Rectangle {
-            anchors.fill: parent
             color: qgcPal.window
 
             property string toolTitle: ""
@@ -496,7 +495,7 @@ ApplicationWindow {
         visible: typeof customApp !== "undefined" && customApp.statusOverlayVisible
         color: Qt.rgba(0.84, 0, 0, 0.55)
         radius: 0
-        width: Math.min(parent.width * 0.84, Math.max(ScreenTools.defaultFontPixelWidth * 32, statusTextOverlayLabel.implicitWidth + ScreenTools.defaultFontPixelWidth * 3))
+        width: Math.min(parent.width * 0.53, Math.max(ScreenTools.defaultFontPixelWidth * 32, statusTextOverlayLabel.implicitWidth + ScreenTools.defaultFontPixelWidth * 3))
         height: statusTextOverlayLabel.implicitHeight + ScreenTools.defaultFontPixelHeight
 
         QGCLabel {
@@ -517,23 +516,21 @@ ApplicationWindow {
     Component {
         id: mainPageComponent
         Rectangle {
-            anchors.fill: parent
             color: qgcPal.window
 
             property bool _videoSurfacesBound: false
-            readonly property real _hudEdgeInset: ScreenTools.defaultFontPixelHeight * 1.5
-            readonly property real _leftHudTopMargin: ScreenTools.defaultFontPixelHeight * 0.7
-            readonly property real _leftHudClusterSpacing: ScreenTools.defaultFontPixelHeight * 1.5
-            readonly property real _compassWidgetSize: (ScreenTools.defaultFontPixelHeight * 5 + 80) * 0.62
-            readonly property real _attitudeWidgetSize: _compassWidgetSize * 0.9
-            readonly property real _pipAspectRatio: 4 / 3
-            readonly property real _pipInfoHeight: ScreenTools.defaultFontPixelHeight * 2.3
-            readonly property real _pipMaxHeight: parent.height * 0.36
-            readonly property real _pipWidth: Math.min(parent.width * 0.25, (_pipMaxHeight - _pipInfoHeight) * _pipAspectRatio)
-            readonly property real _pipFrameHeight: _pipWidth / _pipAspectRatio
-            readonly property real _pipHeight: _pipFrameHeight + _pipInfoHeight
-            readonly property real _pipLeftShift: Screen.pixelDensity * 5
-            readonly property real _pipDownShift: Screen.pixelDensity * 5
+            // Dimensions are in Qt logical pixels. Keep space for the camera and settings above PiP.
+            readonly property real _hudUnit: Math.min(ScreenTools.defaultFontPixelHeight, mainVideo.height / 22)
+            readonly property real _hudEdgeInset: Math.round(_hudUnit * 1.1)
+            readonly property real _hudGap: Math.round(_hudUnit * 0.6)
+            readonly property real _dialSize: Math.round(Math.min(mainVideo.height * 0.17, width * 0.115, _hudUnit * 6))
+            readonly property real _footerHeight: ScreenTools.defaultFontPixelHeight * 2.6
+            readonly property real _cameraHeight: cameraStorageBadge.visible ? cameraStorageBadge.height * cameraStorageBadge.scale : 0
+            readonly property real _pipMaxHeight: Math.max(0, Math.min(mainVideo.height * 0.36,
+                mainVideo.height - _cameraHeight - settingsToggleButton.height - 2 * (_hudEdgeInset + _hudGap)))
+            readonly property real _pipWidth: Math.max(0, Math.min(width * 0.24, (_pipMaxHeight - pipVideo.footerHeight) * 4 / 3))
+            readonly property real _pipHeight: _pipWidth * 3 / 4 + pipVideo.footerHeight
+
             function _tryBindVideoSurfaces() {
                 if (_videoSurfacesBound || !_hasVideoHandler || !mainVideo || !pipVideo) {
                     return
@@ -585,10 +582,46 @@ ApplicationWindow {
                     }
                 }
 
+                // Use a single center and even diameters for both controls. Only scale the disc.
+                Component {
+                    id: roundButtonFace
+                    Rectangle {
+                        implicitWidth: Math.round(ScreenTools.defaultFontPixelHeight) * 2
+                        implicitHeight: implicitWidth
+                        radius: width / 2
+                        color: "#b3000000"
+                        border.color: "white"
+                        border.width: 2
+                        antialiasing: true
+
+                        function pulse() { pressPulse.restart() }
+
+                        Rectangle {
+                            id: disc
+                            anchors.centerIn: parent
+                            anchors.alignWhenCentered: false
+                            width: Math.round(parent.width * 0.37) * 2
+                            height: width
+                            radius: width / 2
+                            color: "white"
+                            antialiasing: true
+                            transformOrigin: Item.Center
+
+                            SequentialAnimation {
+                                id: pressPulse
+                                NumberAnimation { target: disc; property: "scale"; to: 0.82; duration: 70; easing.type: Easing.OutQuad }
+                                PauseAnimation { duration: 40 }
+                                NumberAnimation { target: disc; property: "scale"; to: 1; duration: 150; easing.type: Easing.OutQuad }
+                            }
+                        }
+                    }
+                }
+
                 // Main video area
                 VideoMain {
                     id: mainVideo
-                    guideCenterX: _hudEdgeInset + _compassWidgetSize / 2
+                    hudInset: _hudEdgeInset
+                    footerClearance: _hudEdgeInset + (localPositionBadge.visible ? _footerHeight + _hudGap : 0)
                     anchors.top: topHUD.bottom
                     anchors.left: parent.left
                     anchors.right: parent.right
@@ -605,37 +638,48 @@ ApplicationWindow {
                     anchors.fill: mainVideo
                     z: 10
 
-
-                    // Keep the original HUD offsets without displaying the flight instruments.
-                    Item {
-                        id: attitudeIndicator
-                        x: _hudEdgeInset
-                        y: _leftHudTopMargin + _compassWidgetSize + _leftHudClusterSpacing
-                        width: _attitudeWidgetSize
-                        height: width
+                    IntegratedCompassAttitude {
+                        id: compass
+                        vehicle: mainWindow.activeVehicle
+                        anchors.left: parent.left
+                        anchors.leftMargin: _hudEdgeInset
+                        anchors.top: parent.top
+                        // The dial starts below the pitch indicator, not at the item's top.
+                        anchors.topMargin: _hudEdgeInset - attitudeSize - attitudeSpacing
+                        headingFontScale: 0.74
+                        compassBorder: 1
+                        compassRadius: _dialSize / 2
+                        attitudeSize: ScreenTools.defaultFontPixelWidth * 0.8
+                        attitudeSpacing: attitudeSize * 0.6
                     }
 
-                        Rectangle {
-                            id: localPositionBadge
-                            anchors.left: attitudeIndicator.left
-                            anchors.leftMargin: -Screen.pixelDensity * 5 + ScreenTools.defaultFontPixelWidth * 2
-                            anchors.top: attitudeIndicator.bottom
-                            anchors.topMargin: ScreenTools.defaultFontPixelHeight * 1.55
-                            visible: !!mainWindow.activeVehicle
-                        radius: ScreenTools.defaultFontPixelHeight * 0.42
-                        color: "transparent"
-                        border.width: 0
-                        clip: true
+                    ReversedAttitudeWidget {
+                        id: attitudeIndicator
+                        anchors.left: parent.left
+                        anchors.leftMargin: _hudEdgeInset
+                        anchors.top: compass.bottom
+                        anchors.topMargin: Math.max(30, _hudUnit * 1.9)
+                        size: _dialSize
+                        vehicle: mainWindow.activeVehicle
+                        showHeading: false
+                        visible: !!mainWindow.activeVehicle
+                    }
+
+                    Rectangle {
+                        id: localPositionBadge
+                        anchors.left: parent.left
+                        anchors.leftMargin: _hudEdgeInset
+                        anchors.bottom: parent.bottom
+                        anchors.bottomMargin: _hudEdgeInset
+                        visible: !!mainWindow.activeVehicle
+                        radius: _hudUnit * 0.42
+                        color: Qt.rgba(0, 0, 0, 0.58)
+                        border.width: 1
+                        border.color: Qt.rgba(1, 1, 1, 0.28)
 
                         readonly property var _localPosition: mainWindow.activeVehicle ? mainWindow.activeVehicle.localPosition : null
                         readonly property bool _hasLocalPosition: !!_localPosition && _localPosition.telemetryAvailable
-                        readonly property real _badgeLeftPadding: ScreenTools.defaultFontPixelWidth * 0.4
-                        readonly property real _badgeRightPadding: ScreenTools.defaultFontPixelWidth * 0.18
-                        readonly property real _badgeVerticalPadding: ScreenTools.defaultFontPixelHeight * 0.24
-                        readonly property real _columnSpacing: ScreenTools.defaultFontPixelWidth * 0.72
-                        readonly property real _valueFontPixelSize: ScreenTools.defaultFontPixelHeight * 0.68
-                        readonly property real _fallbackWidth: Math.max(ScreenTools.defaultFontPixelWidth * 26, _attitudeWidgetSize * 1.95)
-                        readonly property real _maxAllowedWidth: Math.min(parent.width - x - _hudEdgeInset, _fallbackWidth)
+                        readonly property real _padding: _hudUnit * 0.55
 
                         function _factValue(fact) {
                             if (!_hasLocalPosition || !fact) {
@@ -667,99 +711,109 @@ ApplicationWindow {
                             return isFinite(z) ? -z : NaN
                         }
 
-                        width: Math.min(_maxAllowedWidth, localPositionGrid.width + _badgeLeftPadding + _badgeRightPadding)
-                        implicitHeight: localPositionGrid.implicitHeight + _badgeVerticalPadding * 2
+                        // Keep the figures on the bottom edge, clear of the ToF sensor and PiP.
+                        readonly property real availableRight: tofSensor.visible ? tofSensor.x :
+                            (_pipVisible ? pipVideo.x : parent.width - _hudEdgeInset - settingsToggleButton.width)
+                        width: Math.max(0, Math.min(availableRight - x - _hudGap, localPositionGrid.implicitWidth + 2 * _padding))
+                        height: _footerHeight
 
-                        TextMetrics {
-                            id: localPositionMetrics
-                            font.pixelSize: localPositionBadge._valueFontPixelSize
+                        component Reading: QGCLabel {
+                            id: reading
+                            required property string sample
+                            font.pixelSize: Math.round(ScreenTools.defaultFontPixelHeight * 0.8)
                             font.bold: true
-                            readonly property real speedWidth: speedMetric.advanceWidth
-                            readonly property real distanceWidth: distanceMetric.advanceWidth
-                            readonly property real heightWidth: heightMetric.advanceWidth
-                        }
-
-                        TextMetrics {
-                            id: speedMetric
-                            font.pixelSize: localPositionBadge._valueFontPixelSize
-                            font.bold: true
-                            text: qsTr("S: -000.0m/s")
-                        }
-
-                        TextMetrics {
-                            id: distanceMetric
-                            font.pixelSize: localPositionBadge._valueFontPixelSize
-                            font.bold: true
-                            text: qsTr("D: -000.0m")
-                        }
-
-                        TextMetrics {
-                            id: heightMetric
-                            font.pixelSize: localPositionBadge._valueFontPixelSize
-                            font.bold: true
-                            text: qsTr("H: -000.0m")
+                            color: "white"
+                            width: Math.ceil(Math.max(implicitWidth, reserved.advanceWidth))
+                            TextMetrics {
+                                id: reserved
+                                font: reading.font
+                                text: reading.sample
+                            }
                         }
 
                         Row {
                             id: localPositionGrid
-                            anchors.left: parent.left
-                            anchors.leftMargin: localPositionBadge._badgeLeftPadding
-                            anchors.verticalCenter: parent.verticalCenter
-                            spacing: localPositionBadge._columnSpacing
-                            readonly property real speedColumnWidth: Math.ceil(localPositionMetrics.speedWidth)
-                            readonly property real distanceColumnWidth: Math.ceil(localPositionMetrics.distanceWidth)
-                            readonly property real heightColumnWidth: Math.ceil(localPositionMetrics.heightWidth)
-                            width: speedColumnWidth + distanceColumnWidth + heightColumnWidth + localPositionBadge._columnSpacing * 2
+                            anchors.centerIn: parent
+                            spacing: _hudUnit * 0.8
+                            scale: Math.min(1, (parent.width - 2 * localPositionBadge._padding) / Math.max(1, implicitWidth))
 
-                            QGCLabel {
-                                id: speedLabel
-                                width: localPositionGrid.speedColumnWidth
+                            Reading {
+                                sample: "S: 00.0m/s"
                                 text: qsTr("S: %1").arg(localPositionBadge._formatValue(localPositionBadge._horizontalSpeedValue(), "m/s"))
-                                color: qgcPal.text
-                                font.pixelSize: localPositionBadge._valueFontPixelSize
-                                font.bold: true
                             }
-
-                            QGCLabel {
-                                id: distanceLabel
-                                width: localPositionGrid.distanceColumnWidth
+                            Reading {
+                                sample: "D: 000.0m"
                                 text: qsTr("D: %1").arg(localPositionBadge._formatValue(localPositionBadge._horizontalDistanceValue(), "m"))
-                                color: qgcPal.text
-                                font.pixelSize: localPositionBadge._valueFontPixelSize
-                                font.bold: true
                             }
-
-                            QGCLabel {
-                                id: heightLabel
-                                width: localPositionGrid.heightColumnWidth
+                            Reading {
+                                sample: "H: -00.0m"
                                 text: qsTr("H: %1").arg(localPositionBadge._formatValue(localPositionBadge._heightValue(), "m"))
-                                color: qgcPal.text
-                                font.pixelSize: localPositionBadge._valueFontPixelSize
-                                font.bold: true
+                            }
+                            Reading {
+                                id: cpuTempBadge
+                                visible: !!mainWindow.activeVehicle && mainWindow.activeVehicle.cpuTempAvailable
+                                sample: "CPU: 00.0°C"
+                                text: qsTr("CPU: %1°C").arg(visible ? Number(mainWindow.activeVehicle.cpuTempCelsius).toFixed(1) : "--")
                             }
                         }
                     }
 
+                    // Camera and brake indicators share the same right edge as PiP.
                     Item {
                         id: cameraStorageBadge
                         anchors.right: parent.right
                         anchors.top: parent.top
-                        anchors.margins: ScreenTools.defaultFontPixelHeight * 1.5
+                        anchors.margins: _hudEdgeInset
+                        transformOrigin: Item.TopRight
+                        scale: Math.min(1, hudLayer.height * 0.42 / Math.max(1, height), hudLayer.width * 0.23 / Math.max(1, width))
                         z: 20
                         readonly property var activeVehicle: globals.activeVehicle
                         readonly property var cameraManager: globals.activeVehicle ? globals.activeVehicle.cameraManager : null
                         readonly property var activeCamera: cameraManager ? cameraManager.currentCameraInstance : null
+                        property bool recStatusPopupVisible: false
                         readonly property real badgeHorizontalPadding: ScreenTools.defaultFontPixelWidth * 0.9
                         readonly property real cameraIconOffsetX: -ScreenTools.defaultFontPixelWidth * 0.18
                         readonly property real cameraIconOffsetY: 0
                         readonly property real cameraControlExtraWidth: Screen.pixelDensity * 6
                         readonly property real cameraControlExtraHeight: Screen.pixelDensity * 2.5
-
-                        readonly property real badgeWidth: Math.max(ScreenTools.defaultFontPixelWidth * 14.4,
-                            cameraControlRow.implicitWidth + badgeHorizontalPadding * 2 + cameraControlExtraWidth)
-                        visible: !!activeCamera
+                        readonly property string brakeParamName: "CP_DIST"
+                        readonly property bool brakeParamControllerActive: !!activeVehicle && activeVehicle.parameterManager && activeVehicle.parameterManager.parametersReady
+                        readonly property var brakeParamController: brakeParamControllerLoader.item ? brakeParamControllerLoader.item.controller : null
+                        property Fact brakeParamFact: brakeParamController && brakeParamController.parameterExists(-1, brakeParamName) ? brakeParamController.getParameterFact(-1, brakeParamName, false) : null
+                        readonly property bool brakeParamAvailable: brakeParamFact !== null
+                        readonly property bool brakeEnabled: brakeParamAvailable && Number(brakeParamFact.rawValue) >= 0
+                        readonly property color brakeActiveBackground: "#f5c84c"
+                        readonly property color brakeInactiveBackground: Qt.rgba(0.34, 0.34, 0.34, 0.88)
+                        readonly property color brakeActiveTextColor: "#1f1f1f"
+                        readonly property color brakeInactiveTextColor: Qt.rgba(255, 255, 255, 0.48)
+                        readonly property real brakeMinimumWidth: ScreenTools.defaultFontPixelWidth * 14.4
+                        readonly property real brakeInnerMargin: ScreenTools.defaultFontPixelHeight * 0.34
+                        readonly property real brakeLabelWidth: Math.max(brakeStatusLabel.implicitWidth, ScreenTools.defaultFontPixelWidth * 3.5)
+                        readonly property real badgeWidth: Math.max(
+                            storageLabel.implicitWidth + badgeHorizontalPadding * 2 + ScreenTools.defaultFontPixelWidth * 0.3,
+                            recStatusColumn.implicitWidth + badgeHorizontalPadding * 2,
+                            cameraControlRow.implicitWidth + badgeHorizontalPadding * 2 + cameraControlExtraWidth,
+                            brakeMinimumWidth
+                        )
+                        onActiveCameraChanged: recStatusPopupVisible = false
                         width: badgeWidth
                         height: badgeStack.implicitHeight
+
+                        Loader {
+                            id: brakeParamControllerLoader
+                            active: cameraStorageBadge.brakeParamControllerActive
+                            sourceComponent: brakeParamControllerComponent
+                        }
+
+                        Component {
+                            id: brakeParamControllerComponent
+
+                            Item {
+                                property alias controller: brakeParamController
+
+                                FactPanelController { id: brakeParamController }
+                            }
+                        }
 
                         Column {
                             id: badgeStack
@@ -769,13 +823,92 @@ ApplicationWindow {
                             width: cameraStorageBadge.badgeWidth
 
                             Rectangle {
+                                id: storageBadgeBackground
+                                visible: !!cameraStorageBadge.activeCamera
+                                width: cameraStorageBadge.badgeWidth
+                                radius: ScreenTools.defaultFontPixelHeight * 0.45
+                                color: Qt.rgba(0, 0, 0, 0.42)
+                                border.width: 1
+                                border.color: Qt.rgba(255, 255, 255, 0.28)
+                                implicitHeight: storageLabel.implicitHeight + ScreenTools.defaultFontPixelHeight * 0.55
+
+                                QGCLabel {
+                                    id: storageLabel
+                                    anchors.left: parent.left
+                                    anchors.leftMargin: cameraStorageBadge.badgeHorizontalPadding
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    text: qsTr("空き容量: %1").arg(cameraStorageBadge.activeCamera ? cameraStorageBadge.activeCamera.storageFreeStr : "--")
+                                    color: qgcPal.text
+                                    font.pixelSize: ScreenTools.defaultFontPixelHeight * 0.72
+                                    font.bold: true
+                                }
+                            }
+
+                            Rectangle {
+                                id: recStatusBackground
+                                visible: !!cameraStorageBadge.activeCamera
+                                width: cameraStorageBadge.badgeWidth
+                                radius: ScreenTools.defaultFontPixelHeight * 0.45
+                                color: Qt.rgba(0, 0, 0, 0.42)
+                                border.width: 1
+                                border.color: Qt.rgba(255, 255, 255, 0.28)
+                                readonly property bool isRecording: !!cameraStorageBadge.activeVehicle && cameraStorageBadge.activeVehicle.recStatValue === 5
+                                implicitHeight: recStatusColumn.implicitHeight + ScreenTools.defaultFontPixelHeight * 0.55
+
+                                Column {
+                                    id: recStatusColumn
+                                    anchors.centerIn: parent
+                                    spacing: ScreenTools.defaultFontPixelHeight * 0.12
+
+                                    Row {
+                                        id: recStatusRow
+                                        anchors.horizontalCenter: parent.horizontalCenter
+                                        spacing: ScreenTools.defaultFontPixelWidth * 0.45
+
+                                        QGCColoredImage {
+                                            id: recStatusIcon
+                                            anchors.verticalCenter: parent.verticalCenter
+                                            width: ScreenTools.defaultFontPixelHeight * 0.95
+                                            height: width
+                                            source: "/qmlimages/camera_video.svg"
+                                            color: recStatCompactColor(cameraStorageBadge.activeVehicle ? cameraStorageBadge.activeVehicle.recStatValue : 0)
+                                        }
+
+                                        QGCLabel {
+                                            id: recStatusLabel
+                                            anchors.verticalCenter: parent.verticalCenter
+                                            text: recStatCompactText(cameraStorageBadge.activeVehicle ? cameraStorageBadge.activeVehicle.recStatValue : 0)
+                                            color: recStatCompactColor(cameraStorageBadge.activeVehicle ? cameraStorageBadge.activeVehicle.recStatValue : 0)
+                                            font.pixelSize: ScreenTools.defaultFontPixelHeight * 0.72
+                                            font.bold: true
+                                        }
+                                    }
+
+                                    QGCLabel {
+                                        id: recStatusElapsedLabel
+                                        anchors.horizontalCenter: parent.horizontalCenter
+                                        visible: recStatusBackground.isRecording
+                                        text: cameraStorageBadge.activeVehicle ? cameraStorageBadge.activeVehicle.recStatRecordingElapsedText : ""
+                                        color: "#ff4d4f"
+                                        font.pixelSize: ScreenTools.defaultFontPixelHeight * 0.64
+                                        font.bold: true
+                                    }
+                                }
+
+                                MouseArea {
+                                    anchors.fill: parent
+                                    onClicked: cameraStorageBadge.recStatusPopupVisible = !cameraStorageBadge.recStatusPopupVisible
+                                }
+                            }
+
+                            Rectangle {
                                 id: cameraControlBackground
                                 width: cameraStorageBadge.badgeWidth
                                 radius: ScreenTools.defaultFontPixelHeight * 0.45
                                 color: Qt.rgba(0, 0, 0, 0.42)
                                 border.width: 1
                                 border.color: Qt.rgba(255, 255, 255, 0.28)
-                                visible: cameraStorageBadge.activeCamera && cameraStorageBadge.activeCamera.capturesPhotos
+                                visible: !!cameraStorageBadge.activeCamera && cameraStorageBadge.activeCamera.capturesPhotos
                                 implicitHeight: cameraControlRow.implicitHeight + ScreenTools.defaultFontPixelHeight * 0.45 + cameraStorageBadge.cameraControlExtraHeight
 
                                 Row {
@@ -803,56 +936,16 @@ ApplicationWindow {
                                         }
                                     }
 
-                                    Rectangle {
-                                        id: shutterButtonOuter
+                                    Loader {
+                                        id: shutterButton
                                         anchors.verticalCenter: parent.verticalCenter
-                                        property bool clickPulseActive: false
-                                        readonly property real innerButtonBaseSize: width * 0.74
-                                        width: ScreenTools.defaultFontPixelHeight * 1.95
-                                        height: width
-                                        radius: width * 0.5
-                                        color: Qt.rgba(0, 0, 0, 0)
-                                        border.width: 2
-                                        border.color: "#ffffff"
-
-                                        Rectangle {
-                                            id: shutterButtonInner
-                                            anchors.centerIn: parent
-                                            width: shutterButtonOuter.clickPulseActive ? shutterButtonOuter.innerButtonBaseSize * 0.82 : shutterButtonOuter.innerButtonBaseSize
-                                            height: width
-                                            radius: width * 0.5
-                                            color: "#ffffff"
-
-                                            Behavior on width {
-                                                NumberAnimation {
-                                                    duration: shutterButtonOuter.clickPulseActive ? 70 : 150
-                                                    easing.type: shutterButtonOuter.clickPulseActive ? Easing.OutQuad : Easing.OutBack
-                                                }
-                                            }
-
-                                            Behavior on height {
-                                                NumberAnimation {
-                                                    duration: shutterButtonOuter.clickPulseActive ? 70 : 150
-                                                    easing.type: shutterButtonOuter.clickPulseActive ? Easing.OutQuad : Easing.OutBack
-                                                }
-                                            }
-                                        }
-
-                                        Timer {
-                                            id: shutterButtonPulseTimer
-                                            interval: 110
-                                            repeat: false
-                                            onTriggered: shutterButtonOuter.clickPulseActive = false
-                                        }
+                                        sourceComponent: roundButtonFace
 
                                         MouseArea {
                                             id: shutterButtonMouseArea
                                             anchors.fill: parent
                                             enabled: !!cameraStorageBadge.activeCamera
-                                            onPressed: {
-                                                shutterButtonOuter.clickPulseActive = true
-                                                shutterButtonPulseTimer.restart()
-                                            }
+                                            onPressed: shutterButton.item.pulse()
                                             onClicked: {
                                                 cameraStorageBadge.activeCamera.setCameraModePhoto()
                                                 if (cameraStorageBadge.activeCamera.photoCaptureStatus === MavlinkCameraControl.PHOTO_CAPTURE_INTERVAL_IN_PROGRESS) {
@@ -866,20 +959,189 @@ ApplicationWindow {
                                 }
                             }
 
+                            Rectangle {
+                                id: brakeStatusBackground
+                                width: cameraStorageBadge.badgeWidth
+                                radius: ScreenTools.defaultFontPixelHeight * 0.45
+                                color: Qt.rgba(0, 0, 0, 0.42)
+                                border.width: 1
+                                border.color: Qt.rgba(255, 255, 255, 0.28)
+                                visible: cameraControlBackground.visible
+                                implicitHeight: storageLabel.implicitHeight + ScreenTools.defaultFontPixelHeight * 0.55
 
+                                QGCLabel {
+                                    id: brakeStatusLabel
+                                    anchors.left: parent.left
+                                    anchors.leftMargin: cameraStorageBadge.badgeHorizontalPadding
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    width: cameraStorageBadge.brakeLabelWidth
+                                    text: qsTr("BRK")
+                                    color: qgcPal.text
+                                    font.pixelSize: ScreenTools.defaultFontPixelHeight * 0.68
+                                    font.bold: true
+                                }
+
+                                Item {
+                                    id: brakeSegments
+                                    anchors.left: brakeStatusLabel.right
+                                    anchors.leftMargin: ScreenTools.defaultFontPixelWidth * 0.75
+                                    anchors.right: parent.right
+                                    anchors.rightMargin: cameraStorageBadge.brakeInnerMargin
+                                    anchors.top: parent.top
+                                    anchors.topMargin: cameraStorageBadge.brakeInnerMargin
+                                    anchors.bottom: parent.bottom
+                                    anchors.bottomMargin: cameraStorageBadge.brakeInnerMargin
+
+                                    Rectangle {
+                                        id: brakeOnSegment
+                                        anchors.left: parent.left
+                                        anchors.right: parent.horizontalCenter
+                                        anchors.top: parent.top
+                                        anchors.bottom: parent.bottom
+                                        readonly property bool selected: cameraStorageBadge.brakeParamAvailable && cameraStorageBadge.brakeEnabled
+                                        radius: ScreenTools.defaultFontPixelHeight * 0.2
+                                        color: selected ? cameraStorageBadge.brakeActiveBackground : cameraStorageBadge.brakeInactiveBackground
+
+                                        QGCLabel {
+                                            anchors.centerIn: parent
+                                            text: qsTr("ON")
+                                            color: brakeOnSegment.selected ? cameraStorageBadge.brakeActiveTextColor : cameraStorageBadge.brakeInactiveTextColor
+                                            font.pixelSize: ScreenTools.defaultFontPixelHeight * 0.64
+                                            font.bold: brakeOnSegment.selected
+                                        }
+                                    }
+
+                                    QGCLabel {
+                                        id: brakeSeparator
+                                        anchors.horizontalCenter: parent.horizontalCenter
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        text: qsTr("｜")
+                                        color: Qt.rgba(255, 255, 255, 0.58)
+                                        font.pixelSize: ScreenTools.defaultFontPixelHeight * 0.66
+                                        font.bold: true
+                                        z: 1
+                                    }
+
+                                    Rectangle {
+                                        id: brakeOffSegment
+                                        anchors.left: parent.horizontalCenter
+                                        anchors.right: parent.right
+                                        anchors.top: parent.top
+                                        anchors.bottom: parent.bottom
+                                        readonly property bool selected: cameraStorageBadge.brakeParamAvailable && !cameraStorageBadge.brakeEnabled
+                                        radius: ScreenTools.defaultFontPixelHeight * 0.2
+                                        color: selected ? cameraStorageBadge.brakeActiveBackground : cameraStorageBadge.brakeInactiveBackground
+
+                                        QGCLabel {
+                                            anchors.centerIn: parent
+                                            text: qsTr("OFF")
+                                            color: brakeOffSegment.selected ? cameraStorageBadge.brakeActiveTextColor : cameraStorageBadge.brakeInactiveTextColor
+                                            font.pixelSize: ScreenTools.defaultFontPixelHeight * 0.64
+                                            font.bold: brakeOffSegment.selected
+                                        }
+                                    }
+                                }
+                            }
+
+                            // A little extra space separates the display control from the BRK readout.
+                            Item {
+                                visible: brakeStatusBackground.visible
+                                width: 1
+                                height: Math.max(1, _hudGap - badgeStack.spacing * 2)
+                            }
+
+                            Rectangle {
+                                id: guideControl
+                                width: cameraStorageBadge.badgeWidth
+                                height: cameraControlBackground.implicitHeight
+                                radius: cameraControlBackground.radius
+                                color: cameraControlBackground.color
+                                border.color: cameraControlBackground.border.color
+                                border.width: cameraControlBackground.border.width
+
+                                Row {
+                                    id: guideRow
+                                    anchors.centerIn: parent
+                                    spacing: cameraControlRow.spacing
+                                    QGCLabel {
+                                        width: cameraIconContainer.width
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        horizontalAlignment: Text.AlignHCenter
+                                        text: "UI"
+                                        color: "white"
+                                        font.bold: true
+                                        font.pixelSize: ScreenTools.defaultFontPixelHeight * 0.8
+                                    }
+                                    Loader {
+                                        id: guideButton
+                                        sourceComponent: roundButtonFace
+                                    }
+                                }
+                                MouseArea {
+                                    anchors.fill: parent
+                                    onPressed: guideButton.item.pulse()
+                                    onClicked: mainVideo.cycleGuide()
+                                }
+                            }
+                        }
+
+                        Rectangle {
+                            id: recStatusPopup
+                            z: 21
+                            visible: cameraStorageBadge.recStatusPopupVisible
+                            x: recStatusBackground.x - width - ScreenTools.defaultFontPixelWidth * 0.6
+                            y: Math.max(0, recStatusBackground.y + (recStatusBackground.height - height) / 2)
+                            readonly property real horizontalPadding: ScreenTools.defaultFontPixelHeight * 0.38
+                            readonly property real verticalPadding: ScreenTools.defaultFontPixelHeight * 0.3
+                            width: Math.min(hudLayer.width * 0.34, recStatusPopupText.implicitWidth + horizontalPadding * 2)
+                            height: recStatusPopupText.implicitHeight + verticalPadding * 2
+                            radius: ScreenTools.defaultFontPixelHeight * 0.45
+                            color: Qt.rgba(0, 0, 0, 0.58)
+                            border.width: 1
+                            border.color: recStatCompactColor(cameraStorageBadge.activeVehicle ? cameraStorageBadge.activeVehicle.recStatValue : 0)
+
+                            QGCLabel {
+                                id: recStatusPopupText
+                                anchors.centerIn: parent
+                                width: parent.width - recStatusPopup.horizontalPadding * 2
+                                text: recStatDisplayText(cameraStorageBadge.activeVehicle ? cameraStorageBadge.activeVehicle.recStatValue : 0)
+                                color: qgcPal.text
+                                font.pixelSize: ScreenTools.defaultFontPixelHeight * 0.82
+                                font.bold: true
+                                wrapMode: Text.WrapAnywhere
+                                horizontalAlignment: Text.AlignRight
+                            }
                         }
                     }
-                }
 
+                    MouseArea {
+                        anchors.fill: parent
+                        z: 19
+                        visible: cameraStorageBadge.visible && cameraStorageBadge.recStatusPopupVisible
+                        enabled: visible
+                        onClicked: cameraStorageBadge.recStatusPopupVisible = false
+                    }
+
+                    // ToF distance
+                    ToFSensor {
+                        id: tofSensor
+                        // Stay centered unless more room is needed for long readings.
+                        readonly property real rightLimit: _pipVisible ? pipVideo.x : parent.width - _hudEdgeInset - settingsToggleButton.width
+                        x: Math.min(rightLimit - width - _hudGap, Math.max((parent.width - width) / 2,
+                                    localPositionBadge.x + localPositionGrid.implicitWidth + localPositionBadge._padding * 2 + _hudGap))
+                        anchors.bottom: parent.bottom
+                        anchors.bottomMargin: _hudEdgeInset + (_footerHeight - height) / 2
+                        vehicle: mainWindow.activeVehicle
+                    }
+
+                }
 
                 // PiP window
                 VideoPiP {
                     id: pipVideo
                     anchors.right: parent.right
                     anchors.bottom: parent.bottom
-                    anchors.margins: ScreenTools.defaultFontPixelHeight * 1.1
-                    anchors.rightMargin: ScreenTools.defaultFontPixelWidth * 1.8 + _pipLeftShift
-                    anchors.bottomMargin: Math.max(0, ScreenTools.defaultFontPixelHeight * 1.1 - _pipDownShift)
+                    anchors.margins: _hudEdgeInset
                     width: _pipWidth
                     height: _pipHeight
                     url: _hasVideoHandler ? (_displaySwapped ? videoHandler.mainUrl : videoHandler.subUrl) : ""
@@ -902,13 +1164,11 @@ ApplicationWindow {
                     id: customSettingsContainer
                     anchors.right: parent.right
                     anchors.bottom: parent.bottom
-                    anchors.rightMargin: ScreenTools.defaultFontPixelWidth * 4
-                    anchors.bottomMargin: _pipVisible
-                                          ? _pipHeight + ScreenTools.defaultFontPixelHeight * 2.0
-                                          : ScreenTools.defaultFontPixelHeight * 1.5
+                    anchors.rightMargin: _hudEdgeInset
+                    anchors.bottomMargin: _hudEdgeInset + (_pipVisible ? _pipHeight + _hudGap : 0)
                     width: Math.min(mainWindow.width - ScreenTools.defaultFontPixelWidth * 4,
                                     ScreenTools.defaultFontPixelWidth * 46)
-                    height: settingsToggleButton.height + (showCustomSettingsPanel ? settingsPanel.height + panelSpacing : 0)
+                    height: settingsToggleButton.height
                     z: 900
 
                     property real panelSpacing: ScreenTools.defaultFontPixelHeight * 0.7
@@ -918,8 +1178,8 @@ ApplicationWindow {
                         anchors.right: parent.right
                         anchors.bottom: parent.bottom
                         text: qsTr("設定")
-                        width: ScreenTools.defaultFontPixelWidth * 14
-                        height: ScreenTools.defaultFontPixelHeight * 2.4
+                        width: Math.max(ScreenTools.defaultFontPixelWidth * 14, cameraStorageBadge.visible ? cameraStorageBadge.width * cameraStorageBadge.scale : 0)
+                        height: _footerHeight
                         padding: 0
                         onClicked: {
                             showCustomSettingsPanel = !showCustomSettingsPanel
@@ -935,10 +1195,19 @@ ApplicationWindow {
                         id: settingsPanel
                         visible: showCustomSettingsPanel
                         anchors.right: parent.right
-                        anchors.bottom: settingsToggleButton.top
-                        anchors.bottomMargin: customSettingsContainer.panelSpacing
-                        width: parent.width
-                        height: settingsPanelContent.implicitHeight + ScreenTools.defaultFontPixelHeight
+                        readonly property real panelPadding: ScreenTools.defaultFontPixelHeight * 0.55
+                        readonly property real availableHeight: customSettingsContainer.y - _topHudOffset - _hudEdgeInset
+                        readonly property real naturalHeight: settingsPanelContent.implicitHeight + 2 * panelPadding
+                        // Move alongside the right column when the panel would cover camera readouts.
+                        readonly property bool besideCamera: cameraStorageBadge.visible &&
+                            (_pipVisible || availableHeight - _cameraHeight < ScreenTools.defaultFontPixelHeight * 24)
+                        anchors.rightMargin: besideCamera ? settingsToggleButton.width + _hudGap : 0
+                        anchors.bottom: settingsToggleButton.bottom
+                        anchors.bottomMargin: besideCamera ? 0 : settingsToggleButton.height + customSettingsContainer.panelSpacing
+                        // Leave the reticle and its immediate surroundings clear.
+                        width: Math.min(parent.width, Math.max(0, mainWindow.width / 2 - _hudEdgeInset -
+                                                               anchors.rightMargin - ScreenTools.defaultFontPixelHeight * 1.8))
+                        height: Math.min(naturalHeight, Math.max(0, availableHeight + settingsToggleButton.height - anchors.bottomMargin))
                         radius: 8
                         color: "#202020"
                         border.color: "#4a4a4a"
@@ -946,217 +1215,232 @@ ApplicationWindow {
                         opacity: 0.95
                         z: 999
 
-                        ColumnLayout {
-                            id: settingsPanelContent
+                        Flickable {
+                            id: settingsScroll
                             anchors.fill: parent
-                            anchors.margins: ScreenTools.defaultFontPixelHeight * 0.55
-                            spacing: ScreenTools.defaultFontPixelHeight * 0.35
-
-                            RowLayout {
-                                Layout.fillWidth: true
-
-                                QGCLabel {
-                                    text: qsTr("設定")
-                                    color: qgcPal.text
-                                    font.bold: true
-                                    font.pointSize: ScreenTools.defaultFontPointSize
-                                    Layout.fillWidth: true
-                                    Layout.alignment: Qt.AlignVCenter
-                                }
-
-                                Rectangle {
-                                    color: "#343434"
-                                    radius: 5
-                                    border.color: "#5a5a5a"
-                                    border.width: 1
-                                    Layout.preferredWidth: ScreenTools.defaultFontPixelHeight * 1.75
-                                    Layout.preferredHeight: ScreenTools.defaultFontPixelHeight * 1.75
-                                    Layout.alignment: Qt.AlignRight | Qt.AlignVCenter
-
-                                    QGCLabel {
-                                        anchors.fill: parent
-                                        text: qsTr("×")
-                                        color: qgcPal.text
-                                        font.bold: true
-                                        font.pixelSize: ScreenTools.defaultFontPixelHeight * 1.05
-                                        horizontalAlignment: Text.AlignHCenter
-                                        verticalAlignment: Text.AlignVCenter
-                                    }
-
-                                    MouseArea {
-                                        anchors.fill: parent
-                                        onClicked: closeCustomSettingsPanel()
-                                    }
-                                }
-                            }
-
-                            Rectangle {
-                                color: "#3d3d3d"
-                                height: 1
-                                Layout.fillWidth: true
-                            }
-
-                            Rectangle {
-                                color: "#262626"
-                                radius: 6
-                                border.color: "#555555"
-                                border.width: 1
-                                Layout.fillWidth: true
-                                Layout.preferredHeight: Math.max(primaryLinkColumn.implicitHeight + ScreenTools.defaultFontPixelHeight * 1.25,
-                                                                 ScreenTools.defaultFontPixelHeight * 4.2)
-
-                                ColumnLayout {
-                                    id: primaryLinkColumn
-                                    anchors.fill: parent
-                                    anchors.margins: ScreenTools.defaultFontPixelHeight * 0.65
-                                    spacing: ScreenTools.defaultFontPixelHeight * 0.25
-
-                                    QGCLabel {
-                                        text: qsTr("通信リンク")
-                                        color: "#b0bec5"
-                                        font.pointSize: ScreenTools.defaultFontPointSize
-                                        Layout.fillWidth: true
-                                    }
-
-                                    QGCLabel {
-                                        text: customApp.primaryLinkEndpoint && customApp.primaryLinkEndpoint.length > 0
-                                              ? customApp.primaryLinkEndpoint
-                                              : qsTr("未接続")
-                                        color: customApp.primaryLinkEndpoint && customApp.primaryLinkEndpoint.length > 0
-                                               ? qgcPal.text
-                                               : "#ffcc80"
-                                        font.bold: true
-                                        font.pointSize: ScreenTools.mediumFontPointSize
-                                        wrapMode: QGCLabel.WrapAnywhere
-                                        Layout.fillWidth: true
-                                    }
-                                }
-                            }
-
-                            RowLayout {
-                                Layout.fillWidth: true
-                                spacing: ScreenTools.defaultFontPixelWidth
-
-                                QGCButton {
-                                    text: showPipUrlPanel ? qsTr("RTSP設定を閉じる") : qsTr("RTSP設定")
-                                    enabled: _hasVideoHandler
-                                    Layout.fillWidth: true
-                                    onClicked: {
-                                        showPipUrlPanel = !showPipUrlPanel
-                                        if (showPipUrlPanel && _hasVideoHandler) {
-                                            pipUrlInput.text = videoHandler.subUrl
-                                        }
-                                    }
-                                }
-
-                                QGCButton {
-                                    text: qsTr("PiPをクリア")
-                                    visible: _hasVideoHandler && videoHandler.subUrl !== ""
-                                    Layout.fillWidth: true
-                                    onClicked: {
-                                        videoHandler.subUrl = ""
-                                        pipUrlInput.text = ""
-                                        showPipUrlPanel = false
-                                    }
-                                }
-                            }
+                            anchors.margins: settingsPanel.panelPadding
+                            contentWidth: width
+                            contentHeight: settingsPanelContent.implicitHeight
+                            boundsBehavior: Flickable.StopAtBounds
+                            clip: true
+                            ScrollBar.vertical: ScrollBar {}
+                            onVisibleChanged: if (!visible) contentY = 0
+                            onContentHeightChanged: returnToBounds()
 
                             ColumnLayout {
-                                visible: showPipUrlPanel
-                                Layout.fillWidth: true
-                                spacing: ScreenTools.defaultFontPixelHeight * 0.45
-
-                                QGCLabel {
-                                    text: qsTr("PiP URL")
-                                    color: "#b0bec5"
-                                    Layout.fillWidth: true
-                                }
-
-                                TextField {
-                                    id: pipUrlInput
-                                    Layout.fillWidth: true
-                                    Layout.preferredHeight: ScreenTools.defaultFontPixelHeight * 2.5
-                                    text: _hasVideoHandler ? videoHandler.subUrl : ""
-                                    placeholderText: qsTr("rtsp://...")
-                                    color: qgcPal.text
-                                    selectByMouse: true
-                                    onAccepted: {
-                                        if (_hasVideoHandler) {
-                                            videoHandler.subUrl = text
-                                            showPipUrlPanel = false
-                                        }
-                                    }
-                                    background: Rectangle {
-                                        radius: 6
-                                        color: "#222222"
-                                        border.color: "#555555"
-                                    }
-                                }
+                                id: settingsPanelContent
+                                width: settingsScroll.width
+                                readonly property real settingsButtonTextPixelSize: Math.min(ScreenTools.defaultFontPixelHeight * 0.85, width / 13)
+                                spacing: ScreenTools.defaultFontPixelHeight * 0.35
 
                                 RowLayout {
                                     Layout.fillWidth: true
-                                    spacing: ScreenTools.defaultFontPixelWidth
 
-                                    QGCButton {
-                                        text: qsTr("適用")
+                                    QGCLabel {
+                                        text: qsTr("設定")
+                                        color: qgcPal.text
+                                        font.bold: true
+                                        font.pointSize: ScreenTools.defaultFontPointSize
                                         Layout.fillWidth: true
-                                        onClicked: {
-                                            if (_hasVideoHandler) {
-                                                videoHandler.subUrl = pipUrlInput.text
-                                            }
-                                            showPipUrlPanel = false
-                                        }
+                                        Layout.alignment: Qt.AlignVCenter
                                     }
 
+                                    Rectangle {
+                                        color: "#343434"
+                                        radius: 5
+                                        border.color: "#5a5a5a"
+                                        border.width: 1
+                                        Layout.preferredWidth: ScreenTools.defaultFontPixelHeight * 1.75
+                                        Layout.preferredHeight: ScreenTools.defaultFontPixelHeight * 1.75
+                                        Layout.alignment: Qt.AlignRight | Qt.AlignVCenter
+
+                                        QGCLabel {
+                                            anchors.fill: parent
+                                            text: qsTr("×")
+                                            color: qgcPal.text
+                                            font.bold: true
+                                            font.pixelSize: ScreenTools.defaultFontPixelHeight * 1.05
+                                            horizontalAlignment: Text.AlignHCenter
+                                            verticalAlignment: Text.AlignVCenter
+                                        }
+
+                                        MouseArea {
+                                            anchors.fill: parent
+                                            onClicked: closeCustomSettingsPanel()
+                                        }
+                                    }
+                                }
+
+                                Rectangle {
+                                    color: "#3d3d3d"
+                                    height: 1
+                                    Layout.fillWidth: true
+                                }
+
+                                Rectangle {
+                                    color: "#262626"
+                                    radius: 6
+                                    border.color: "#555555"
+                                    border.width: 1
+                                    Layout.fillWidth: true
+                                    Layout.preferredHeight: Math.max(primaryLinkColumn.implicitHeight + ScreenTools.defaultFontPixelHeight * 1.25,
+                                                                     ScreenTools.defaultFontPixelHeight * 4.2)
+
+                                    ColumnLayout {
+                                        id: primaryLinkColumn
+                                        anchors.fill: parent
+                                        anchors.margins: ScreenTools.defaultFontPixelHeight * 0.65
+                                        spacing: ScreenTools.defaultFontPixelHeight * 0.25
+
+                                        QGCLabel {
+                                            text: qsTr("通信リンク")
+                                            color: "#b0bec5"
+                                            font.pointSize: ScreenTools.defaultFontPointSize
+                                            Layout.fillWidth: true
+                                        }
+
+                                        QGCLabel {
+                                            text: customApp.primaryLinkEndpoint && customApp.primaryLinkEndpoint.length > 0
+                                                  ? customApp.primaryLinkEndpoint
+                                                  : qsTr("未接続")
+                                            color: customApp.primaryLinkEndpoint && customApp.primaryLinkEndpoint.length > 0
+                                                   ? qgcPal.text
+                                                   : "#ffcc80"
+                                            font.bold: true
+                                            font.pointSize: ScreenTools.mediumFontPointSize
+                                            wrapMode: QGCLabel.WrapAnywhere
+                                            Layout.fillWidth: true
+                                        }
+                                    }
+                                }
+
+                                GridLayout {
+                                    Layout.fillWidth: true
+                                    columns: settingsScroll.width < ScreenTools.defaultFontPixelHeight * 19 ? 1 : 2
+                                    columnSpacing: ScreenTools.defaultFontPixelWidth
+
                                     QGCButton {
-                                        text: qsTr("キャンセル")
+                                        text: showPipUrlPanel ? qsTr("RTSP設定を閉じる") : qsTr("RTSP設定")
+                                        enabled: _hasVideoHandler
                                         Layout.fillWidth: true
                                         onClicked: {
-                                            if (_hasVideoHandler) {
+                                            showPipUrlPanel = !showPipUrlPanel
+                                            if (showPipUrlPanel && _hasVideoHandler) {
                                                 pipUrlInput.text = videoHandler.subUrl
                                             }
+                                        }
+                                    }
+
+                                    QGCButton {
+                                        text: qsTr("PiPをクリア")
+                                        visible: _hasVideoHandler && videoHandler.subUrl !== ""
+                                        Layout.fillWidth: true
+                                        onClicked: {
+                                            videoHandler.subUrl = ""
+                                            pipUrlInput.text = ""
                                             showPipUrlPanel = false
                                         }
                                     }
                                 }
-                            }
 
-                            QGCButton {
-                                text: customApp.safeShutdownPending ? qsTr("確認中...") : qsTr("VOXLをシャットダウン")
-                                enabled: activeVehicle !== null && !customApp.safeShutdownPending
-                                Layout.fillWidth: true
-                                onClicked: {
-                                    showMessageDialog(
-                                        qsTr("VOXLシャットダウン"),
-                                        qsTr("シャットダウンします。飛行中や作業中でないことを確認してください。"),
-                                        Dialog.Ok | Dialog.Cancel,
-                                        function() { customApp.requestSafeShutdown() }
-                                    )
+                                ColumnLayout {
+                                    visible: showPipUrlPanel
+                                    Layout.fillWidth: true
+                                    spacing: ScreenTools.defaultFontPixelHeight * 0.45
+
+                                    QGCLabel {
+                                        text: qsTr("PiP URL")
+                                        color: "#b0bec5"
+                                        Layout.fillWidth: true
+                                    }
+
+                                    TextField {
+                                        id: pipUrlInput
+                                        Layout.fillWidth: true
+                                        Layout.preferredHeight: ScreenTools.defaultFontPixelHeight * 2.5
+                                        text: _hasVideoHandler ? videoHandler.subUrl : ""
+                                        placeholderText: qsTr("rtsp://...")
+                                        color: qgcPal.text
+                                        selectByMouse: true
+                                        onAccepted: {
+                                            if (_hasVideoHandler) {
+                                                videoHandler.subUrl = text
+                                                showPipUrlPanel = false
+                                            }
+                                        }
+                                        background: Rectangle {
+                                            radius: 6
+                                            color: "#222222"
+                                            border.color: "#555555"
+                                        }
+                                    }
+
+                                    GridLayout {
+                                        Layout.fillWidth: true
+                                        columns: settingsScroll.width < ScreenTools.defaultFontPixelHeight * 12 ? 1 : 2
+                                        columnSpacing: ScreenTools.defaultFontPixelWidth
+
+                                        QGCButton {
+                                            text: qsTr("適用")
+                                            Layout.fillWidth: true
+                                            onClicked: {
+                                                if (_hasVideoHandler) {
+                                                    videoHandler.subUrl = pipUrlInput.text
+                                                }
+                                                showPipUrlPanel = false
+                                            }
+                                        }
+
+                                        QGCButton {
+                                            text: qsTr("キャンセル")
+                                            Layout.fillWidth: true
+                                            onClicked: {
+                                                if (_hasVideoHandler) {
+                                                    pipUrlInput.text = videoHandler.subUrl
+                                                }
+                                                showPipUrlPanel = false
+                                            }
+                                        }
+                                    }
                                 }
-                            }
 
-                            Rectangle {
-                                visible: customApp.safeShutdownStatus && customApp.safeShutdownStatus.length > 0
-                                color: "#202020"
-                                radius: 6
-                                border.width: 1
-                                border.color: customApp.safeShutdownStatusError
-                                              ? "#ff8a80"
-                                              : (customApp.safeShutdownPending ? "#ffd166" : "#8bd49c")
-                                Layout.fillWidth: true
-                                Layout.preferredHeight: safeShutdownStatusLabel.implicitHeight + ScreenTools.defaultFontPixelHeight
+                                QGCButton {
+                                    text: customApp.safeShutdownPending ? qsTr("確認中...") : qsTr("VOXLをシャットダウン")
+                                    enabled: activeVehicle !== null && !customApp.safeShutdownPending
+                                    Layout.fillWidth: true
+                                    onClicked: {
+                                        showMessageDialog(
+                                            qsTr("VOXLシャットダウン"),
+                                            qsTr("シャットダウンします。飛行中や作業中でないことを確認してください。"),
+                                            Dialog.Ok | Dialog.Cancel,
+                                            function() { customApp.requestSafeShutdown() }
+                                        )
+                                    }
+                                }
 
-                                QGCLabel {
-                                    id: safeShutdownStatusLabel
-                                    anchors.fill: parent
-                                    anchors.margins: ScreenTools.defaultFontPixelHeight * 0.5
-                                    text: customApp.safeShutdownStatus
-                                    color: customApp.safeShutdownStatusError
-                                           ? "#ff8a80"
-                                           : (customApp.safeShutdownPending ? "#ffd166" : "#8bd49c")
-                                    font.pointSize: ScreenTools.smallFontPointSize
-                                    wrapMode: QGCLabel.WordWrap
-                                    verticalAlignment: Text.AlignVCenter
+                                Rectangle {
+                                    visible: customApp.safeShutdownStatus && customApp.safeShutdownStatus.length > 0
+                                    color: "#202020"
+                                    radius: 6
+                                    border.width: 1
+                                    border.color: customApp.safeShutdownStatusError
+                                                  ? "#ff8a80"
+                                                  : (customApp.safeShutdownPending ? "#ffd166" : "#8bd49c")
+                                    Layout.fillWidth: true
+                                    Layout.preferredHeight: safeShutdownStatusLabel.implicitHeight + ScreenTools.defaultFontPixelHeight
+
+                                    QGCLabel {
+                                        id: safeShutdownStatusLabel
+                                        anchors.fill: parent
+                                        anchors.margins: ScreenTools.defaultFontPixelHeight * 0.5
+                                        text: customApp.safeShutdownStatus
+                                        color: customApp.safeShutdownStatusError
+                                               ? "#ff8a80"
+                                               : (customApp.safeShutdownPending ? "#ffd166" : "#8bd49c")
+                                        font.pointSize: ScreenTools.smallFontPointSize
+                                        wrapMode: QGCLabel.WordWrap
+                                        verticalAlignment: Text.AlignVCenter
+                                    }
                                 }
                             }
                         }
