@@ -350,6 +350,19 @@ ApplicationWindow {
                     SubMenuButton {
                         height: toolSelectDialog._toolButtonHeight
                         Layout.fillWidth: true
+                        text: qsTr("映像・通信設定")
+                        imageResource: "/qmlimages/camera_video.svg"
+                        onClicked: {
+                            if (allowViewSwitch()) {
+                                closeIndicatorDrawer()
+                                mainWindow.showCustomSettingsPanel = true
+                            }
+                        }
+                    }
+
+                    SubMenuButton {
+                        height: toolSelectDialog._toolButtonHeight
+                        Layout.fillWidth: true
                         text: qsTr("Close %1").arg(QGroundControl.appName)
                         imageResource: "/res/cancel.svg"
                         visible: true
@@ -519,15 +532,14 @@ ApplicationWindow {
             color: qgcPal.window
 
             property bool _videoSurfacesBound: false
-            // Dimensions are in Qt logical pixels. Keep space for the camera and settings above PiP.
+            // Dimensions are in Qt logical pixels. Keep space for the camera controls above PiP.
             readonly property real _hudUnit: Math.min(ScreenTools.defaultFontPixelHeight, mainVideo.height / 22)
             readonly property real _hudEdgeInset: Math.round(_hudUnit * 1.1)
             readonly property real _hudGap: Math.round(_hudUnit * 0.6)
-            readonly property real _dialSize: Math.round(Math.min(mainVideo.height * 0.17, width * 0.115, _hudUnit * 6))
             readonly property real _footerHeight: ScreenTools.defaultFontPixelHeight * 2.6
             readonly property real _cameraHeight: cameraStorageBadge.visible ? cameraStorageBadge.height * cameraStorageBadge.scale : 0
             readonly property real _pipMaxHeight: Math.max(0, Math.min(mainVideo.height * 0.36,
-                mainVideo.height - _cameraHeight - settingsToggleButton.height - 2 * (_hudEdgeInset + _hudGap)))
+                mainVideo.height - _cameraHeight - 2 * _hudEdgeInset - _hudGap))
             readonly property real _pipWidth: Math.max(0, Math.min(width * 0.24, (_pipMaxHeight - pipVideo.footerHeight) * 4 / 3))
             readonly property real _pipHeight: _pipWidth * 3 / 4 + pipVideo.footerHeight
 
@@ -638,32 +650,7 @@ ApplicationWindow {
                     anchors.fill: mainVideo
                     z: 10
 
-                    IntegratedCompassAttitude {
-                        id: compass
-                        vehicle: mainWindow.activeVehicle
-                        anchors.left: parent.left
-                        anchors.leftMargin: _hudEdgeInset
-                        anchors.top: parent.top
-                        // The dial starts below the pitch indicator, not at the item's top.
-                        anchors.topMargin: _hudEdgeInset - attitudeSize - attitudeSpacing
-                        headingFontScale: 0.74
-                        compassBorder: 1
-                        compassRadius: _dialSize / 2
-                        attitudeSize: ScreenTools.defaultFontPixelWidth * 0.8
-                        attitudeSpacing: attitudeSize * 0.6
-                    }
-
-                    ReversedAttitudeWidget {
-                        id: attitudeIndicator
-                        anchors.left: parent.left
-                        anchors.leftMargin: _hudEdgeInset
-                        anchors.top: compass.bottom
-                        anchors.topMargin: Math.max(30, _hudUnit * 1.9)
-                        size: _dialSize
-                        vehicle: mainWindow.activeVehicle
-                        showHeading: false
-                        visible: !!mainWindow.activeVehicle
-                    }
+                    readonly property real footerRight: _pipVisible ? pipVideo.x : width - _hudEdgeInset
 
                     Rectangle {
                         id: localPositionBadge
@@ -712,8 +699,7 @@ ApplicationWindow {
                         }
 
                         // Keep the figures on the bottom edge, clear of the ToF sensor and PiP.
-                        readonly property real availableRight: tofSensor.visible ? tofSensor.x :
-                            (_pipVisible ? pipVideo.x : parent.width - _hudEdgeInset - settingsToggleButton.width)
+                        readonly property real availableRight: tofSensor.visible ? tofSensor.x : hudLayer.footerRight
                         width: Math.max(0, Math.min(availableRight - x - _hudGap, localPositionGrid.implicitWidth + 2 * _padding))
                         height: _footerHeight
 
@@ -1126,8 +1112,7 @@ ApplicationWindow {
                     ToFSensor {
                         id: tofSensor
                         // Stay centered unless more room is needed for long readings.
-                        readonly property real rightLimit: _pipVisible ? pipVideo.x : parent.width - _hudEdgeInset - settingsToggleButton.width
-                        x: Math.min(rightLimit - width - _hudGap, Math.max((parent.width - width) / 2,
+                        x: Math.min(hudLayer.footerRight - width - _hudGap, Math.max((parent.width - width) / 2,
                                     localPositionBadge.x + localPositionGrid.implicitWidth + localPositionBadge._padding * 2 + _hudGap))
                         anchors.bottom: parent.bottom
                         anchors.bottomMargin: _hudEdgeInset + (_footerHeight - height) / 2
@@ -1162,52 +1147,30 @@ ApplicationWindow {
 
                 Item {
                     id: customSettingsContainer
+                    anchors.top: topHUD.bottom
+                    anchors.topMargin: _hudEdgeInset
+                    anchors.left: parent.horizontalCenter
+                    anchors.leftMargin: ScreenTools.defaultFontPixelHeight * 1.8
                     anchors.right: parent.right
-                    anchors.bottom: parent.bottom
                     anchors.rightMargin: _hudEdgeInset
-                    anchors.bottomMargin: _hudEdgeInset + (_pipVisible ? _pipHeight + _hudGap : 0)
-                    width: Math.min(mainWindow.width - ScreenTools.defaultFontPixelWidth * 4,
-                                    ScreenTools.defaultFontPixelWidth * 46)
-                    height: settingsToggleButton.height
+                    anchors.bottom: parent.bottom
+                    anchors.bottomMargin: _hudEdgeInset + (_pipVisible ? _pipHeight + _hudGap :
+                                                         (localPositionBadge.visible ? _footerHeight + _hudGap : 0))
+                    visible: showCustomSettingsPanel
                     z: 900
-
-                    property real panelSpacing: ScreenTools.defaultFontPixelHeight * 0.7
-
-                    QGCButton {
-                        id: settingsToggleButton
-                        anchors.right: parent.right
-                        anchors.bottom: parent.bottom
-                        text: qsTr("設定")
-                        width: Math.max(ScreenTools.defaultFontPixelWidth * 14, cameraStorageBadge.visible ? cameraStorageBadge.width * cameraStorageBadge.scale : 0)
-                        height: _footerHeight
-                        padding: 0
-                        onClicked: {
-                            showCustomSettingsPanel = !showCustomSettingsPanel
-                            if (!showCustomSettingsPanel) {
-                                closeCustomSettingsPanel()
-                            } else if (_hasVideoHandler) {
-                                pipUrlInput.text = videoHandler.subUrl
-                            }
-                        }
-                    }
 
                     Rectangle {
                         id: settingsPanel
-                        visible: showCustomSettingsPanel
-                        anchors.right: parent.right
                         readonly property real panelPadding: ScreenTools.defaultFontPixelHeight * 0.55
-                        readonly property real availableHeight: customSettingsContainer.y - _topHudOffset - _hudEdgeInset
                         readonly property real naturalHeight: settingsPanelContent.implicitHeight + 2 * panelPadding
-                        // Move alongside the right column when the panel would cover camera readouts.
+                        // Keep camera controls accessible when there is little space above PiP.
                         readonly property bool besideCamera: cameraStorageBadge.visible &&
-                            (_pipVisible || availableHeight - _cameraHeight < ScreenTools.defaultFontPixelHeight * 24)
-                        anchors.rightMargin: besideCamera ? settingsToggleButton.width + _hudGap : 0
-                        anchors.bottom: settingsToggleButton.bottom
-                        anchors.bottomMargin: besideCamera ? 0 : settingsToggleButton.height + customSettingsContainer.panelSpacing
-                        // Leave the reticle and its immediate surroundings clear.
-                        width: Math.min(parent.width, Math.max(0, mainWindow.width / 2 - _hudEdgeInset -
-                                                               anchors.rightMargin - ScreenTools.defaultFontPixelHeight * 1.8))
-                        height: Math.min(naturalHeight, Math.max(0, availableHeight + settingsToggleButton.height - anchors.bottomMargin))
+                            (_pipVisible || parent.height - _cameraHeight < ScreenTools.defaultFontPixelHeight * 24)
+                        anchors.right: parent.right
+                        anchors.rightMargin: besideCamera ? cameraStorageBadge.width * cameraStorageBadge.scale + _hudGap : 0
+                        anchors.bottom: parent.bottom
+                        width: Math.min(ScreenTools.defaultFontPixelWidth * 46, Math.max(0, parent.width - anchors.rightMargin))
+                        height: Math.min(naturalHeight, parent.height)
                         radius: 8
                         color: "#202020"
                         border.color: "#4a4a4a"

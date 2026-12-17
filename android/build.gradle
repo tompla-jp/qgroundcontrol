@@ -161,7 +161,7 @@ android {
     }
 
     defaultConfig {
-        applicationId "jp.tompla.qgc.tablet"
+        applicationId "jp.tompla.qgc.tablet.lite"
         resConfig "en"
         minSdkVersion qtMinSdkVersion
         targetSdkVersion qtTargetSdkVersion
